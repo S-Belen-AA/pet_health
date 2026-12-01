@@ -28,11 +28,29 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   var _dewormings = [];
   var _visits = [];
 
+  // Estados de selección para borrar registros por sección
+  bool _editingVisits = false;
+  final Set<int> _selectedVisitIds = {};
+
+  bool _editingVaccines = false;
+  final Set<int> _selectedVaccineIds = {};
+
+  bool _editingDewormings = false;
+  final Set<int> _selectedDewormingIds = {};
+
   @override
   void initState() {
     super.initState();
     _pet = widget.pet;
     _loadAllHistory();
+  }
+
+  int? _extractRowId(dynamic row) {
+    if (row is Map && row['id'] != null) {
+      if (row['id'] is int) return row['id'] as int;
+      return int.tryParse(row['id'].toString());
+    }
+    return null;
   }
 
   Widget _buildPetAvatar(PetModel pet, {required double size}) {
@@ -133,6 +151,77 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     }
   }
 
+  bool _isVaccineCurrentlyActive(String vaccineName) {
+    final target = vaccineName.trim().toLowerCase();
+    for (final vac in _vaccines) {
+      final existingName =
+          (vac['vaccine_name'] ?? '').toString().trim().toLowerCase();
+      if (existingName != target) continue;
+
+      final expDate =
+          (vac['expiry_date'] ?? vac['next_due_date'])?.toString();
+      final status = _vaccineExpiryStatusText(expDate);
+      if (status == 'Vigente' || status == 'Próxima a vencer') {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String _sanitizePdfText(String input) {
+    // Elimina emojis o símbolos fuera de Latin-1 para evitar cuadros rotos en Helvetica
+    return input
+        .replaceAll('—', '-')
+        .replaceAll('–', '-')
+        .replaceAll('•', '-')
+        .replaceAll(RegExp(r'[^\x09\x0A\x0D\x20-\xFF]'), '')
+        .trim();
+  }
+
+  pw.Widget _buildPdfSectionTitle(String title) {
+    return pw.Container(
+      width: double.infinity,
+      padding: const pw.EdgeInsets.only(bottom: 6),
+      decoration: const pw.BoxDecoration(
+        border: pw.Border(
+          bottom: pw.BorderSide(color: PdfColors.teal700, width: 1.5),
+        ),
+      ),
+      child: pw.Text(
+        _sanitizePdfText(title),
+        style: pw.TextStyle(
+          fontSize: 15,
+          fontWeight: pw.FontWeight.bold,
+          color: PdfColors.teal900,
+        ),
+      ),
+    );
+  }
+
+  pw.Widget _buildPdfInfoCell(String label, String value) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.all(8),
+      child: pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.start,
+        children: [
+          pw.Text(
+            _sanitizePdfText(label),
+            style: pw.TextStyle(
+              fontSize: 10,
+              fontWeight: pw.FontWeight.bold,
+              color: PdfColors.grey700,
+            ),
+          ),
+          pw.SizedBox(height: 3),
+          pw.Text(
+            _sanitizePdfText(value),
+            style: const pw.TextStyle(fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<Uint8List> _buildMedicalPdfBytes() async {
     final doc = pw.Document();
     final birth = _pet.parsedBirthDate;
@@ -140,109 +229,184 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final daysLeft = _pet.daysUntilBirthday;
     final upcomingAge = _pet.upcomingAgeYears;
     final estLabel = _pet.isBirthDateEstimated ? 'Estimada' : 'Exacta';
-
-    final profileLines = <String>[
-      'Nombre: ${_pet.name}',
-      'Especie: ${_pet.species}',
-      if (_pet.breed != null) 'Raza / Tipo: ${_pet.breed}',
-      'Sexo: ${_pet.sex ?? 'No registrado'}',
-      'Peso: ${_pet.weight} kg',
-      'Edad actual: ${_pet.formattedAge}',
-      if (birth != null)
-        'Fecha de nacimiento: ${_formatDateEs(birth)} ($estLabel)',
-      if (nextBday != null && daysLeft != null && upcomingAge != null)
-        'Proximo cumpleanos ($estLabel): ${_formatDateEs(nextBday)} — faltan $daysLeft dias (cumplira $upcomingAge ${upcomingAge == 1 ? 'ano' : 'anos'})',
-    ];
+    final safePetName = _sanitizePdfText(_pet.name);
 
     doc.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
-        margin: const pw.EdgeInsets.all(28),
+        margin: const pw.EdgeInsets.symmetric(horizontal: 36, vertical: 36),
         build: (context) => [
-          pw.Text(
-            'Ficha Medica Veterinaria — ${_pet.name}',
-            style: pw.TextStyle(
-              fontSize: 20,
-              fontWeight: pw.FontWeight.bold,
-              color: PdfColors.teal800,
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.all(16),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.teal50,
+              border: pw.Border.all(color: PdfColors.teal200, width: 1.2),
+              borderRadius: pw.BorderRadius.circular(8),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  'Ficha Medica Veterinaria - $safePetName',
+                  style: pw.TextStyle(
+                    fontSize: 22,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.teal900,
+                  ),
+                ),
+                pw.SizedBox(height: 6),
+                pw.Text(
+                  'Documento clinico emitido el ${_formatDateEs(DateTime.now())}',
+                  style: const pw.TextStyle(
+                    fontSize: 12,
+                    color: PdfColors.grey800,
+                  ),
+                ),
+              ],
             ),
           ),
-          pw.SizedBox(height: 4),
-          pw.Text(
-            'Emitido el ${_formatDateEs(DateTime.now())}',
-            style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700),
+          pw.SizedBox(height: 20),
+          _buildPdfSectionTitle('Datos Generales de la Mascota'),
+          pw.SizedBox(height: 10),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.8),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1),
+              1: pw.FlexColumnWidth(1),
+            },
+            children: [
+              pw.TableRow(
+                children: [
+                  _buildPdfInfoCell('Nombre', safePetName),
+                  _buildPdfInfoCell('Especie', _pet.species),
+                ],
+              ),
+              pw.TableRow(
+                children: [
+                  _buildPdfInfoCell(
+                    'Raza / Tipo',
+                    _pet.breed ?? 'No registrada',
+                  ),
+                  _buildPdfInfoCell('Sexo', _pet.sex ?? 'No registrado'),
+                ],
+              ),
+              pw.TableRow(
+                children: [
+                  _buildPdfInfoCell('Peso actual', '${_pet.weight} kg'),
+                  _buildPdfInfoCell('Edad actual', _pet.formattedAge),
+                ],
+              ),
+              if (birth != null ||
+                  (nextBday != null &&
+                      daysLeft != null &&
+                      upcomingAge != null))
+                pw.TableRow(
+                  children: [
+                    _buildPdfInfoCell(
+                      'Fecha de nacimiento',
+                      birth != null
+                          ? '${_formatDateEs(birth)} ($estLabel)'
+                          : 'No registrada',
+                    ),
+                    _buildPdfInfoCell(
+                      'Proximo cumpleanos ($estLabel)',
+                      (nextBday != null &&
+                              daysLeft != null &&
+                              upcomingAge != null)
+                          ? '${_formatDateEs(nextBday)} (en $daysLeft dias - $upcomingAge ${upcomingAge == 1 ? 'ano' : 'anos'})'
+                          : 'No disponible',
+                    ),
+                  ],
+                ),
+            ],
           ),
-          pw.Divider(height: 20),
-          pw.Text(
-            'Datos de la Mascota',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 6),
-          ...profileLines.map(
-            (line) => pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 3),
-              child: pw.Text(line, style: const pw.TextStyle(fontSize: 11)),
-            ),
-          ),
-          pw.SizedBox(height: 16),
-          pw.Text(
-            'Historial de Atenciones Veterinarias',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 6),
+          pw.SizedBox(height: 22),
+          _buildPdfSectionTitle('Historial de Atenciones Veterinarias'),
+          pw.SizedBox(height: 10),
           if (_visits.isEmpty)
-            pw.Text(
-              'Sin consultas registradas.',
-              style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Text(
+                'Sin consultas veterinarias registradas.',
+                style: const pw.TextStyle(
+                  fontSize: 12,
+                  color: PdfColors.grey700,
+                ),
+              ),
             )
           else
             ..._visits.map(
               (v) => pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 8),
-                padding: const pw.EdgeInsets.all(8),
+                width: double.infinity,
+                margin: const pw.EdgeInsets.only(bottom: 10),
+                padding: const pw.EdgeInsets.all(12),
                 decoration: pw.BoxDecoration(
                   border: pw.Border.all(color: PdfColors.grey300),
-                  borderRadius: pw.BorderRadius.circular(4),
+                  borderRadius: pw.BorderRadius.circular(6),
                 ),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      '${v['visit_date']} — ${v['reason']}',
+                      _sanitizePdfText('${v['visit_date']} - ${v['reason']}'),
                       style: pw.TextStyle(
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    if (v['clinic_or_vet'] != null)
+                    if (v['clinic_or_vet'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Clinica / Vet: ${v['clinic_or_vet']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Clinica / Veterinario: ${v['clinic_or_vet']}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (v['observations'] != null)
+                    ],
+                    if (v['observations'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Observaciones: ${v['observations']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Observaciones: ${v['observations']}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (v['treatment'] != null)
+                    ],
+                    if (v['treatment'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Tratamiento: ${v['treatment']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText('Tratamiento: ${v['treatment']}'),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
+                    ],
                   ],
                 ),
               ),
             ),
-          pw.SizedBox(height: 14),
-          pw.Text(
-            'Vacunas',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 6),
+          pw.SizedBox(height: 20),
+          _buildPdfSectionTitle('Registro de Vacunas'),
+          pw.SizedBox(height: 10),
           if (_vaccines.isEmpty)
-            pw.Text(
-              'Sin vacunas registradas.',
-              style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Text(
+                'Sin vacunas registradas.',
+                style: const pw.TextStyle(
+                  fontSize: 12,
+                  color: PdfColors.grey700,
+                ),
+              ),
             )
           else
             ..._vaccines.map((vac) {
@@ -250,76 +414,120 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                   (vac['expiry_date'] ?? vac['next_due_date'])?.toString();
               final expStatus = _vaccineExpiryStatusText(expDate);
               return pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 6),
+                width: double.infinity,
+                margin: const pw.EdgeInsets.only(bottom: 10),
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey300),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      '${vac['vaccine_name'] ?? 'Vacuna'} (Aplicada: ${vac['date_applied']})',
+                      _sanitizePdfText(
+                        '${vac['vaccine_name'] ?? 'Vacuna'} (Aplicada: ${vac['date_applied']})',
+                      ),
                       style: pw.TextStyle(
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    if (expDate != null && expDate.isNotEmpty)
+                    if (expDate != null && expDate.isNotEmpty) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Fecha de expiracion / refuerzo: $expDate${expStatus.isNotEmpty ? ' ($expStatus)' : ''}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Fecha de expiracion / refuerzo: $expDate${expStatus.isNotEmpty ? ' ($expStatus)' : ''}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (vac['provider_or_clinic'] != null)
+                    ],
+                    if (vac['provider_or_clinic'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Clinica / Vet: ${vac['provider_or_clinic']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Clinica / Veterinario: ${vac['provider_or_clinic']}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (vac['notes'] != null)
+                    ],
+                    if (vac['notes'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Observaciones: ${vac['notes']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText('Observaciones: ${vac['notes']}'),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
+                    ],
                   ],
                 ),
               );
             }),
-          pw.SizedBox(height: 14),
-          pw.Text(
-            'Desparasitaciones',
-            style: pw.TextStyle(fontSize: 14, fontWeight: pw.FontWeight.bold),
-          ),
-          pw.SizedBox(height: 6),
+          pw.SizedBox(height: 20),
+          _buildPdfSectionTitle('Registro de Desparasitaciones'),
+          pw.SizedBox(height: 10),
           if (_dewormings.isEmpty)
-            pw.Text(
-              'Sin desparasitaciones registradas.',
-              style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700),
+            pw.Container(
+              width: double.infinity,
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey100,
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Text(
+                'Sin desparasitaciones registradas.',
+                style: const pw.TextStyle(
+                  fontSize: 12,
+                  color: PdfColors.grey700,
+                ),
+              ),
             )
           else
             ..._dewormings.map(
               (dew) => pw.Container(
-                margin: const pw.EdgeInsets.only(bottom: 6),
+                width: double.infinity,
+                margin: const pw.EdgeInsets.only(bottom: 10),
+                padding: const pw.EdgeInsets.all(12),
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey300),
+                  borderRadius: pw.BorderRadius.circular(6),
+                ),
                 child: pw.Column(
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Text(
-                      '${dew['product_name']} (${dew['date_applied']})',
+                      _sanitizePdfText(
+                        '${dew['product_name']} (Aplicada: ${dew['date_applied']})',
+                      ),
                       style: pw.TextStyle(
-                        fontSize: 11,
+                        fontSize: 13,
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    if (dew['next_due_date'] != null)
+                    if (dew['next_due_date'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Proxima fecha: ${dew['next_due_date']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Proxima fecha: ${dew['next_due_date']}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (dew['provider_or_clinic'] != null)
+                    ],
+                    if (dew['provider_or_clinic'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Clinica / Vet: ${dew['provider_or_clinic']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText(
+                          'Clinica / Veterinario: ${dew['provider_or_clinic']}',
+                        ),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
-                    if (dew['notes'] != null)
+                    ],
+                    if (dew['notes'] != null) ...[
+                      pw.SizedBox(height: 4),
                       pw.Text(
-                        'Observaciones: ${dew['notes']}',
-                        style: const pw.TextStyle(fontSize: 10),
+                        _sanitizePdfText('Observaciones: ${dew['notes']}'),
+                        style: const pw.TextStyle(fontSize: 12),
                       ),
+                    ],
                   ],
                 ),
               ),
@@ -460,8 +668,23 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final petId = _pet.id;
     if (petId == null) return;
 
-    final options = VaccineProtocolService.optionsForSpecies(_pet.species);
-    String selectedVaccine = options.first.name;
+    final allOptions = VaccineProtocolService.optionsForSpecies(_pet.species);
+    final availableOptions = allOptions
+        .where((opt) => !_isVaccineCurrentlyActive(opt.name))
+        .toList();
+
+    if (availableOptions.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Todas las vacunas de ${_pet.name} ya se encuentran vigentes.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    String selectedVaccine = availableOptions.first.name;
     bool isPrimarySeriesBooster = _pet.age < 5;
 
     final now = DateTime.now();
@@ -532,7 +755,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       labelText: 'Vacuna *',
                       border: OutlineInputBorder(),
                     ),
-                    items: options.map((opt) {
+                    items: availableOptions.map((opt) {
                       return DropdownMenuItem<String>(
                         value: opt.name,
                         child: Text(opt.name),
@@ -866,26 +1089,169 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
   }
 
+  Widget _buildSectionHeader({
+    required String title,
+    required bool isEditing,
+    required bool hasItems,
+    required int selectedCount,
+    required VoidCallback onEnterEdit,
+    required VoidCallback onCancelEdit,
+    required VoidCallback onDeleteSelected,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+        ),
+        if (!isEditing)
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: () {
+              if (!hasItems) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('No hay registros para seleccionar en esta sección.'),
+                  ),
+                );
+                return;
+              }
+              onEnterEdit();
+            },
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.more_vert, size: 20),
+            ),
+          )
+        else ...[
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: selectedCount == 0 ? null : onDeleteSelected,
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: Icon(
+                Icons.delete_outline,
+                size: 20,
+                color: selectedCount == 0
+                    ? Colors.grey
+                    : Colors.red.shade600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onCancelEdit,
+            child: const Padding(
+              padding: EdgeInsets.all(4),
+              child: Icon(Icons.close, size: 20),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _deleteSelectedVisits() async {
+    if (_selectedVisitIds.isEmpty) return;
+    final ids = _selectedVisitIds.toList();
+    await Provider.of<PetProvider>(context, listen: false)
+        .deleteVetVisitRecords(ids);
+    if (!mounted) return;
+    setState(() {
+      _selectedVisitIds.clear();
+      _editingVisits = false;
+    });
+    await _loadAllHistory();
+  }
+
+  Future<void> _deleteSelectedVaccines() async {
+    if (_selectedVaccineIds.isEmpty) return;
+    final ids = _selectedVaccineIds.toList();
+    await Provider.of<PetProvider>(context, listen: false)
+        .deleteVaccineRecords(ids);
+    if (!mounted) return;
+    setState(() {
+      _selectedVaccineIds.clear();
+      _editingVaccines = false;
+    });
+    await _loadAllHistory();
+  }
+
+  Future<void> _deleteSelectedDewormings() async {
+    if (_selectedDewormingIds.isEmpty) return;
+    final ids = _selectedDewormingIds.toList();
+    await Provider.of<PetProvider>(context, listen: false)
+        .deleteDewormingRecords(ids);
+    if (!mounted) return;
+    setState(() {
+      _selectedDewormingIds.clear();
+      _editingDewormings = false;
+    });
+    await _loadAllHistory();
+  }
+
   Widget _buildVisitsCard() {
     final items = <Widget>[];
     for (final v in _visits) {
+      final rowId = _extractRowId(v);
+      final isSelected = rowId != null && _selectedVisitIds.contains(rowId);
+
+      void toggleSelection() {
+        if (rowId == null) return;
+        setState(() {
+          if (_selectedVisitIds.contains(rowId)) {
+            _selectedVisitIds.remove(rowId);
+          } else {
+            _selectedVisitIds.add(rowId);
+          }
+        });
+      }
+
       items.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${v['visit_date']} — ${v['reason']}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              if (v['clinic_or_vet'] != null)
-                Text('Clínica / Vet: ${v['clinic_or_vet']}'),
-              if (v['observations'] != null)
-                Text('Observaciones: ${v['observations']}'),
-              if (v['treatment'] != null)
-                Text('Tratamiento: ${v['treatment']}'),
-            ],
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: _editingVisits ? toggleSelection : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_editingVisits)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: isSelected,
+                        onChanged: (_) => toggleSelection(),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${v['visit_date']} — ${v['reason']}',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      if (v['clinic_or_vet'] != null)
+                        Text('Clínica / Vet: ${v['clinic_or_vet']}'),
+                      if (v['observations'] != null)
+                        Text('Observaciones: ${v['observations']}'),
+                      if (v['treatment'] != null)
+                        Text('Tratamiento: ${v['treatment']}'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -895,9 +1261,24 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Historial de Atenciones Veterinarias',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          _buildSectionHeader(
+            title: 'Historial de Atenciones Veterinarias',
+            isEditing: _editingVisits,
+            hasItems: items.isNotEmpty,
+            selectedCount: _selectedVisitIds.length,
+            onEnterEdit: () {
+              setState(() {
+                _selectedVisitIds.clear();
+                _editingVisits = true;
+              });
+            },
+            onCancelEdit: () {
+              setState(() {
+                _selectedVisitIds.clear();
+                _editingVisits = false;
+              });
+            },
+            onDeleteSelected: _deleteSelectedVisits,
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)
@@ -914,43 +1295,80 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   Widget _buildVaccinesCard() {
     final items = <Widget>[];
     for (final vac in _vaccines) {
+      final rowId = _extractRowId(vac);
+      final isSelected = rowId != null && _selectedVaccineIds.contains(rowId);
       final expDate =
           (vac['expiry_date'] ?? vac['next_due_date'])?.toString();
       final status = _vaccineExpiryStatusText(expDate);
 
+      void toggleSelection() {
+        if (rowId == null) return;
+        setState(() {
+          if (_selectedVaccineIds.contains(rowId)) {
+            _selectedVaccineIds.remove(rowId);
+          } else {
+            _selectedVaccineIds.add(rowId);
+          }
+        });
+      }
+
       items.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${vac['vaccine_name'] ?? 'Vacuna'} (Aplicada: ${vac['date_applied']})',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (expDate != null && expDate.isNotEmpty)
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text('Expiración / Refuerzo: $expDate'),
-                    ),
-                    if (status.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        '• $status',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: _vaccineExpiryStatusColor(status),
-                        ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: _editingVaccines ? toggleSelection : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_editingVaccines)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: isSelected,
+                        onChanged: (_) => toggleSelection(),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${vac['vaccine_name'] ?? 'Vacuna'} (Aplicada: ${vac['date_applied']})',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (expDate != null && expDate.isNotEmpty)
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text('Expiración / Refuerzo: $expDate'),
+                            ),
+                            if (status.isNotEmpty) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                '• $status',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: _vaccineExpiryStatusColor(status),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      if (vac['provider_or_clinic'] != null)
+                        Text('Clínica / Vet: ${vac['provider_or_clinic']}'),
+                      if (vac['notes'] != null)
+                        Text('Observaciones: ${vac['notes']}'),
                     ],
-                  ],
+                  ),
                 ),
-              if (vac['provider_or_clinic'] != null)
-                Text('Clínica / Vet: ${vac['provider_or_clinic']}'),
-              if (vac['notes'] != null)
-                Text('Observaciones: ${vac['notes']}'),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -960,9 +1378,24 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Vacunas',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          _buildSectionHeader(
+            title: 'Vacunas',
+            isEditing: _editingVaccines,
+            hasItems: items.isNotEmpty,
+            selectedCount: _selectedVaccineIds.length,
+            onEnterEdit: () {
+              setState(() {
+                _selectedVaccineIds.clear();
+                _editingVaccines = true;
+              });
+            },
+            onCancelEdit: () {
+              setState(() {
+                _selectedVaccineIds.clear();
+                _editingVaccines = false;
+              });
+            },
+            onDeleteSelected: _deleteSelectedVaccines,
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)
@@ -977,23 +1410,61 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
   Widget _buildDewormingsCard() {
     final items = <Widget>[];
     for (final dew in _dewormings) {
+      final rowId = _extractRowId(dew);
+      final isSelected = rowId != null && _selectedDewormingIds.contains(rowId);
+
+      void toggleSelection() {
+        if (rowId == null) return;
+        setState(() {
+          if (_selectedDewormingIds.contains(rowId)) {
+            _selectedDewormingIds.remove(rowId);
+          } else {
+            _selectedDewormingIds.add(rowId);
+          }
+        });
+      }
+
       items.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '${dew['product_name']} (${dew['date_applied']})',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (dew['next_due_date'] != null)
-                Text('Próxima fecha: ${dew['next_due_date']}'),
-              if (dew['provider_or_clinic'] != null)
-                Text('Clínica / Vet: ${dew['provider_or_clinic']}'),
-              if (dew['notes'] != null)
-                Text('Observaciones: ${dew['notes']}'),
-            ],
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: _editingDewormings ? toggleSelection : null,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_editingDewormings)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Checkbox(
+                        value: isSelected,
+                        onChanged: (_) => toggleSelection(),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${dew['product_name']} (${dew['date_applied']})',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      if (dew['next_due_date'] != null)
+                        Text('Próxima fecha: ${dew['next_due_date']}'),
+                      if (dew['provider_or_clinic'] != null)
+                        Text('Clínica / Vet: ${dew['provider_or_clinic']}'),
+                      if (dew['notes'] != null)
+                        Text('Observaciones: ${dew['notes']}'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -1003,9 +1474,24 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Desparasitaciones',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          _buildSectionHeader(
+            title: 'Desparasitaciones',
+            isEditing: _editingDewormings,
+            hasItems: items.isNotEmpty,
+            selectedCount: _selectedDewormingIds.length,
+            onEnterEdit: () {
+              setState(() {
+                _selectedDewormingIds.clear();
+                _editingDewormings = true;
+              });
+            },
+            onCancelEdit: () {
+              setState(() {
+                _selectedDewormingIds.clear();
+                _editingDewormings = false;
+              });
+            },
+            onDeleteSelected: _deleteSelectedDewormings,
           ),
           const SizedBox(height: 8),
           if (items.isEmpty)

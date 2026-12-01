@@ -87,16 +87,37 @@ class PetProvider extends ChangeNotifier {
     String? notes,
   }) async {
     final db = await _dbHelper.database;
+    final cleanName = vaccineName.trim();
+
+    // Si existía un registro previo de esta misma vacuna (por ejemplo, vencida), se reemplaza
+    await db.delete(
+      'pet_vaccines',
+      where: 'pet_id = ? AND LOWER(TRIM(vaccine_name)) = ?',
+      whereArgs: [petId, cleanName.toLowerCase()],
+    );
+
     await db.insert('pet_vaccines', {
       'pet_id': petId,
       'vaccine_id': null,
-      'vaccine_name': vaccineName.trim(),
+      'vaccine_name': cleanName,
       'date_applied': dateApplied,
       'next_due_date': nextDueDate,
       'expiry_date': nextDueDate,
       'provider_or_clinic': _cleanOptional(providerOrClinic),
       'notes': _cleanOptional(notes),
     });
+    notifyListeners();
+  }
+
+  deleteVaccineRecords(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final db = await _dbHelper.database;
+    final placeholders = List.filled(ids.length, '?').join(', ');
+    await db.delete(
+      'pet_vaccines',
+      where: 'id IN ($placeholders)',
+      whereArgs: ids,
+    );
     notifyListeners();
   }
 
@@ -131,6 +152,18 @@ class PetProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  deleteDewormingRecords(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final db = await _dbHelper.database;
+    final placeholders = List.filled(ids.length, '?').join(', ');
+    await db.delete(
+      'dewormings',
+      where: 'id IN ($placeholders)',
+      whereArgs: ids,
+    );
+    notifyListeners();
+  }
+
   // --- Consultas veterinarias ---
   getVetVisitsForPet(int petId) async {
     final db = await _dbHelper.database;
@@ -159,6 +192,18 @@ class PetProvider extends ChangeNotifier {
       'observations': _cleanOptional(observations),
       'treatment': _cleanOptional(treatment),
     });
+    notifyListeners();
+  }
+
+  deleteVetVisitRecords(List<int> ids) async {
+    if (ids.isEmpty) return;
+    final db = await _dbHelper.database;
+    final placeholders = List.filled(ids.length, '?').join(', ');
+    await db.delete(
+      'vet_visits',
+      where: 'id IN ($placeholders)',
+      whereArgs: ids,
+    );
     notifyListeners();
   }
 }

@@ -71,7 +71,7 @@ class PetModel {
       return yearLabel;
     }
     final monthLabel = months == 1 ? '1 mes' : '$months meses';
-    return '$yearLabel y$monthLabel';
+    return '$yearLabel y $monthLabel';
   }
 
   DateTime? get nextBirthdayDate {
