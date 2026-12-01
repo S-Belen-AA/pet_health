@@ -59,6 +59,7 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
   Widget build(BuildContext context) {
     final petProvider = Provider.of<PetProvider>(context);
     final pets = petProvider.pets;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     final PetModel? activeSelectedPet = _selectedPet != null
         ? pets.firstWhere(
@@ -88,7 +89,7 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calculadora Nutricional'),
+        title: const Text('Calculadora Nutricional 🍲📐'),
       ),
       body: Container(
         decoration: BoxDecoration(
@@ -103,7 +104,7 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
         child: pets.isEmpty
             ? Center(
                 child: Padding(
-                  padding: const EdgeInsets.all(24.0),
+                  padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + bottomInset),
                   child: GlassCard(
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -127,7 +128,7 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
                 ),
               )
             : SingleChildScrollView(
-                padding: const EdgeInsets.all(16.0),
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottomInset),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

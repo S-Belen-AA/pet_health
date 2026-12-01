@@ -1510,6 +1510,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final daysLeft = _pet.daysUntilBirthday;
     final upcomingAge = _pet.upcomingAgeYears;
     final estLabel = _pet.isBirthDateEstimated ? 'Estimada' : 'Exacta';
+    final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       appBar: AppBar(
@@ -1535,7 +1536,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       body: _loadingHistory
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottomInset),
               children: [
                 GlassCard(
                   child: Column(
