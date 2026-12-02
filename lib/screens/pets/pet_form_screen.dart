@@ -215,7 +215,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
             left: 16,
             right: 16,
             top: 16,
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom +
+                MediaQuery.of(sheetContext).padding.bottom +
+                20,
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -369,8 +371,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
 
       int totalAgeInMonths;
       String? birthDateIso;
+      final bool isEstimated = _useManualAgeFallback;
 
-      if (!_useManualAgeFallback && _birthDate != null) {
+      if (!isEstimated && _birthDate != null) {
         totalAgeInMonths = _calculateMonthsFromBirthDate(_birthDate!);
         birthDateIso = DateTime(
           _birthDate!.year,
@@ -397,6 +400,7 @@ class _PetFormScreenState extends State<PetFormScreen> {
         weight: parsedWeight,
         age: totalAgeInMonths,
         birthDate: birthDateIso,
+        isBirthDateEstimated: isEstimated,
         activity_level: _activityLevel,
         body_condition: _bodyCondition,
         createdAt: DateTime.now().toIso8601String(),
@@ -563,16 +567,24 @@ class _PetFormScreenState extends State<PetFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).padding.bottom;
     final previewMonths = !_useManualAgeFallback && _birthDate != null
         ? _calculateMonthsFromBirthDate(_birthDate!)
         : null;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Rellenar Formulario'),
+        title: const Text(
+          'Rellenar Formulario',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 24.0 + bottomInset),
         child: Form(
           key: _formKey,
           child: Column(

@@ -35,23 +35,62 @@ class PetModel {
     required this.createdAt,
   });
 
+  static const List<String> _monthNamesEs = [
+    'Enero',
+    'Febrero',
+    'Marzo',
+    'Abril',
+    'Mayo',
+    'Junio',
+    'Julio',
+    'Agosto',
+    'Septiembre',
+    'Octubre',
+    'Noviembre',
+    'Diciembre',
+  ];
+
   DateTime? get parsedBirthDate {
     if (birthDate == null || birthDate!.trim().isEmpty) return null;
     return DateTime.tryParse(birthDate!.trim());
   }
 
-  int get totalMonths {
-    final birth = parsedBirthDate;
-    if (birth == null) {
-      return age < 0 ? 0 : age;
-    }
+  DateTime? get parsedCreatedAt {
+    if (createdAt.trim().isEmpty) return null;
+    return DateTime.tryParse(createdAt.trim());
+  }
 
+  int _elapsedMonthsSince(DateTime origin) {
     final now = DateTime.now();
-    int months = (now.year - birth.year) * 12 + (now.month - birth.month);
-    if (now.day < birth.day) {
+    int months = (now.year - origin.year) * 12 + (now.month - origin.month);
+    if (now.day < origin.day) {
       months -= 1;
     }
     return months < 0 ? 0 : months;
+  }
+
+  int get totalMonths {
+    final birth = parsedBirthDate;
+    if (birth != null) {
+      return _elapsedMonthsSince(birth);
+    }
+
+    final baseAge = age < 0 ? 0 : age;
+    final created = parsedCreatedAt;
+    if (created == null) {
+      return baseAge;
+    }
+
+    return baseAge + _elapsedMonthsSince(created);
+  }
+
+  String get estimatedBirthdayMonthName {
+    final now = DateTime.now();
+    int monthIndex = (now.month - 1) - (totalMonths % 12);
+    while (monthIndex < 0) {
+      monthIndex += 12;
+    }
+    return _monthNamesEs[monthIndex % 12];
   }
 
   int get ageYears => totalMonths ~/ 12;
@@ -120,13 +159,13 @@ class PetModel {
 
     final tag = isBirthDateEstimated ? ' (estimado)' : '';
     if (days == 0) {
-      return '🎉 ¡Hoy es el cumpleaños$tag de$name!';
+      return '🎉 ¡Hoy es el cumpleaños$tag de $name!';
     }
     if (days == 1) {
-      return '🎂 ¡Mañana es el cumpleaños$tag de$name!';
+      return '🎂 ¡Mañana es el cumpleaños$tag de $name!';
     }
     if (days <= 30) {
-      return '🎈 Faltan $days días para el cumpleaños$tag de$name.';
+      return '🎈 Faltan $days días para el cumpleaños$tag de $name.';
     }
     return null;
   }

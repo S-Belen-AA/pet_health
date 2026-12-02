@@ -228,7 +228,6 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final nextBday = _pet.nextBirthdayDate;
     final daysLeft = _pet.daysUntilBirthday;
     final upcomingAge = _pet.upcomingAgeYears;
-    final estLabel = _pet.isBirthDateEstimated ? 'Estimada' : 'Exacta';
     final safePetName = _sanitizePdfText(_pet.name);
 
     doc.addPage(
@@ -306,17 +305,27 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                     _buildPdfInfoCell(
                       'Fecha de nacimiento',
                       birth != null
-                          ? '${_formatDateEs(birth)} ($estLabel)'
+                          ? _formatDateEs(birth)
                           : 'No registrada',
                     ),
                     _buildPdfInfoCell(
-                      'Proximo cumpleanos ($estLabel)',
+                      'Proximo cumpleanos',
                       (nextBday != null &&
                               daysLeft != null &&
                               upcomingAge != null)
                           ? '${_formatDateEs(nextBday)} (en $daysLeft dias - $upcomingAge ${upcomingAge == 1 ? 'ano' : 'anos'})'
                           : 'No disponible',
                     ),
+                  ],
+                )
+              else
+                pw.TableRow(
+                  children: [
+                    _buildPdfInfoCell(
+                      'Cumpleanos estimado',
+                      _pet.estimatedBirthdayMonthName,
+                    ),
+                    _buildPdfInfoCell('Edad estimada', _pet.formattedAge),
                   ],
                 ),
             ],
@@ -717,6 +726,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     );
     final clinicCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
+    final screenBottomInset = MediaQuery.of(context).padding.bottom;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -733,7 +743,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
               left: 16,
               right: 16,
               top: 16,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+              bottom: MediaQuery.of(ctx).viewInsets.bottom +
+                  MediaQuery.of(ctx).padding.bottom +
+                  screenBottomInset +
+                  20,
             ),
             child: SingleChildScrollView(
               child: Column(
@@ -888,6 +901,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final nextDueCtrl = TextEditingController();
     final clinicCtrl = TextEditingController();
     final notesCtrl = TextEditingController();
+    final screenBottomInset = MediaQuery.of(context).padding.bottom;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -897,7 +911,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           left: 16,
           right: 16,
           top: 16,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom +
+              MediaQuery.of(ctx).padding.bottom +
+              screenBottomInset +
+              20,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -996,6 +1013,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final clinicCtrl = TextEditingController();
     final obsCtrl = TextEditingController();
     final treatmentCtrl = TextEditingController();
+    final screenBottomInset = MediaQuery.of(context).padding.bottom;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1005,7 +1023,10 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
           left: 16,
           right: 16,
           top: 16,
-          bottom: MediaQuery.of(ctx).viewInsets.bottom + 16,
+          bottom: MediaQuery.of(ctx).viewInsets.bottom +
+              MediaQuery.of(ctx).padding.bottom +
+              screenBottomInset +
+              20,
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -1509,12 +1530,12 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
     final nextBday = _pet.nextBirthdayDate;
     final daysLeft = _pet.daysUntilBirthday;
     final upcomingAge = _pet.upcomingAgeYears;
-    final estLabel = _pet.isBirthDateEstimated ? 'Estimada' : 'Exacta';
+    final isEstimated = _pet.isBirthDateEstimated || birth == null;
     final bottomInset = MediaQuery.of(context).padding.bottom;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_pet.name),
+        toolbarHeight: 46,
         actions: [
           IconButton(
             icon: const Icon(Icons.edit),
@@ -1536,7 +1557,7 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
       body: _loadingHistory
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + bottomInset),
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
               children: [
                 GlassCard(
                   child: Column(
@@ -1553,8 +1574,9 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                                 Text(
                                   _pet.name,
                                   style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
+                                    fontSize: 23,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.2,
                                   ),
                                 ),
                                 Text(
@@ -1569,16 +1591,23 @@ class _PetDetailScreenState extends State<PetDetailScreen> {
                       Text('Sexo: ${_pet.sex ?? 'No registrado'}'),
                       Text('Peso: ${_pet.weight} kg'),
                       Text('Edad actual: ${_pet.formattedAge}'),
-                      if (birth != null)
+                      if (!isEstimated && birth != null) ...[
                         Text(
-                          'Fecha de nacimiento: ${_formatDateEs(birth)} ($estLabel)',
+                          'Fecha de nacimiento: ${_formatDateEs(birth)}',
                         ),
-                      if (nextBday != null &&
-                          daysLeft != null &&
-                          upcomingAge != null) ...[
+                        if (nextBday != null &&
+                            daysLeft != null &&
+                            upcomingAge != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Próximo cumpleaños: ${_formatDateEs(nextBday)} — faltan $daysLeft días (cumplirá $upcomingAge ${upcomingAge == 1 ? 'año' : 'años'})',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ] else ...[
                         const SizedBox(height: 8),
                         Text(
-                          'Próximo cumpleaños ($estLabel): ${_formatDateEs(nextBday)} — faltan $daysLeft días (cumplirá $upcomingAge ${upcomingAge == 1 ? 'año' : 'años'})',
+                          'Cumpleaños estimado: ${_pet.estimatedBirthdayMonthName}',
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                       ],

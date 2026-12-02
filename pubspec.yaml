@@ -30,7 +30,7 @@ flutter_launcher_icons:
   ios: false
   image_path: "assets/icon/logo.png"
   adaptive_icon_background: "#A3E4D7"
-  adaptive_icon_foreground: "assets/icon/logo.png"
+  adaptive_icon_foreground: "assets/icon/logo_foreground.png"
 
 flutter_native_splash:
   color: "#A3E4D7"

@@ -89,7 +89,14 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Calculadora Nutricional 🍲📐'),
+        title: const Text(
+          'Calculadora Nutricional',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
       ),
       body: Container(
         decoration: BoxDecoration(
@@ -212,7 +219,7 @@ class _PetCalculatorScreenState extends State<PetCalculatorScreen> {
                             crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
                               const Text(
-                                '📊 Ración Diaria Recomendada',
+                                'Ración Diaria Recomendada',
                                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                               ),
                               const SizedBox(height: 16),

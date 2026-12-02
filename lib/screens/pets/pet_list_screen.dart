@@ -47,7 +47,14 @@ class PetListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Integrantes'),
+        title: const Text(
+          'Integrantes',
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.2,
+          ),
+        ),
         actions: [
           IconButton(
             icon: const Icon(Icons.calculate_outlined),
