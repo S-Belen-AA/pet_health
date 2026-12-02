@@ -31,8 +31,9 @@ class _PetFormScreenState extends State<PetFormScreen> {
   String _size = 'Mediano';
   String _coatLength = 'Corto';
   String _morphEmoji = 'animalitos/perros/Chihuahua.png';
-  final String _activityLevel = 'Moderado';
-  final String _bodyCondition = 'Ideal';
+  String? _sex;
+  String _activityLevel = 'Moderado';
+  String _bodyCondition = 'Ideal';
 
   // Razas habituales y reconocibles en hogares de Chile
   final List<String> _dogBreeds = [
@@ -116,6 +117,58 @@ class _PetFormScreenState extends State<PetFormScreen> {
     28,
     (index) => 'animalitos/gatos/${index + 1}.png',
   );
+
+  @override
+  void initState() {
+    super.initState();
+    final pet = widget.initialPet;
+    if (pet != null) {
+      _nameController.text = pet.name;
+      _weightController.text = pet.weight.toString();
+      _species = (pet.species == 'Gato') ? 'Gato' : 'Perro';
+      _sex = pet.sex;
+      _activityLevel = pet.activity_level ?? 'Moderado';
+      _bodyCondition = pet.body_condition ?? 'Ideal';
+
+      if (pet.size != null && ['Pequeño', 'Mediano', 'Grande'].contains(pet.size)) {
+        _size = pet.size!;
+      }
+      if (pet.coat_length != null &&
+          ['Corto', 'Mediano', 'Largo'].contains(pet.coat_length)) {
+        _coatLength = pet.coat_length!;
+      }
+
+      if (_species == 'Perro') {
+        final isMestizo =
+            (pet.is_quiltro == 1) || (pet.breed == 'Quiltro / Mestizo');
+        _isQuiltro = isMestizo;
+        if (!isMestizo && pet.breed != null && _dogBreeds.contains(pet.breed)) {
+          _selectedBreed = pet.breed!;
+        }
+        _morphEmoji = (pet.morph_emoji != null && pet.morph_emoji!.isNotEmpty)
+            ? pet.morph_emoji!
+            : (_isQuiltro
+                ? _quiltroAssets.first
+                : _singleAssetForBreed(_selectedBreed));
+      } else {
+        _isQuiltro = false;
+        _morphEmoji = (pet.morph_emoji != null && pet.morph_emoji!.isNotEmpty)
+            ? pet.morph_emoji!
+            : _catAssets.first;
+      }
+
+      final parsedBirth = pet.parsedBirthDate;
+      if (!pet.isBirthDateEstimated && parsedBirth != null) {
+        _birthDate = parsedBirth;
+        _useManualAgeFallback = false;
+      } else {
+        _useManualAgeFallback = true;
+        final storedMonths = pet.age < 0 ? 0 : pet.age;
+        _yearsController.text = (storedMonths ~/ 12).toString();
+        _monthsController.text = (storedMonths % 12).toString();
+      }
+    }
+  }
 
   List<String> _variantsForBreed(String breed) {
     return _breedVariants[breed] ?? [_singleAssetForBreed(breed)];
@@ -387,9 +440,12 @@ class _PetFormScreenState extends State<PetFormScreen> {
         birthDateIso = null;
       }
 
-      final newPet = PetModel(
+      final existing = widget.initialPet;
+      final petToSave = PetModel(
+        id: existing?.id,
         name: _nameController.text.trim(),
         species: _species,
+        sex: _sex,
         breed: _species == 'Perro'
             ? (_isQuiltro ? 'Quiltro / Mestizo' : _selectedBreed)
             : 'Felino',
@@ -403,13 +459,18 @@ class _PetFormScreenState extends State<PetFormScreen> {
         isBirthDateEstimated: isEstimated,
         activity_level: _activityLevel,
         body_condition: _bodyCondition,
-        createdAt: DateTime.now().toIso8601String(),
+        createdAt: existing?.createdAt ?? DateTime.now().toIso8601String(),
       );
 
-      await Provider.of<PetProvider>(context, listen: false).addPet(newPet);
+      final provider = Provider.of<PetProvider>(context, listen: false);
+      if (existing != null && existing.id != null) {
+        await provider.updatePet(petToSave);
+      } else {
+        await provider.addPet(petToSave);
+      }
 
       if (!mounted) return;
-      Navigator.pop(context);
+      Navigator.pop(context, petToSave);
     } catch (e) {
       if (!mounted) return;
       final errorText = e.toString().contains('no column named birth_date')
